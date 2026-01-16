@@ -1,0 +1,169 @@
+---
+title: "El Estado de Derecho y la globalización"
+author: "Héctor Mondragón"
+format:
+  html:
+    embed-resources: true
+    toc: true
+    code-fold: true
+    theme: journalc
+---
+```{python}
+#| label: setup
+#| include: false  
+
+import pandas as pd
+import seaborn as sns
+import matplotlib.pyplot as plt
+!pip install plotly nbformat
+import plotly.express as px
+ruta = r"C:\Users\mghec\Documents\Python Scripts\migration_perception\data\processed\data_limpia_latam.csv"
+
+df = pd.read_csv(ruta)
+```
+
+
+
+# Introducción
+
+Este proyecto busca analizar la relación entre el EStado de derecho y la globalización. Para hacerlo se utilizando dos índices: el *Rule of Law Index*, generado por el World Justice Project, y el *KOF Globalization Index*, desarrollado por el ETH de Zurich en 18 países de América Latina durante los años 2019 y 2023.
+
+# Objetivos
+
+- Identificar la asociación entre el estado de derecho y la globalización
+- Observar tendencias y trayectorias internas de los países
+
+# Análisis
+## Mapa de cuadrantes
+
+```{python}
+
+df_sync = df.dropna(subset=['kof_score', 'wjp_score']).copy()
+
+df_avg = df_sync.groupby('country_name').agg({
+    'kof_score': 'mean',
+    'wjp_score': 'mean',
+    'year': ['min', 'max'] # Para saber qué periodo estamos promediando
+}).reset_index()
+
+df_avg.columns = ['country_name', 'kof_score', 'wjp_score', 'year_start', 'year_end']
+
+plt.figure(figsize=(12, 8))
+sns.scatterplot(data=df_avg, x='kof_score', y='wjp_score', s=100, color='#2c3e50')
+
+plt.axhline(df_avg['wjp_score'].mean(), color='gray', linestyle='--', alpha=0.3)
+plt.axvline(df_avg['kof_score'].mean(), color='gray', linestyle='--', alpha=0.3)
+
+for i, row in df_avg.iterrows():
+    plt.annotate(row['country_name'], (row['kof_score'], row['wjp_score']), 
+                 xytext=(5,5), textcoords="offset points", fontsize=9)
+
+plt.title(f"Posicionamiento Regional (Promedio Sincronizado {int(df_avg['year_start'].min())}-{int(df_avg['year_end'].max())})")
+plt.show()
+
+```
+
+Se observa una correlación muy fuerte entre el estado de derecho y la globalización. En el cuadrante inferior derecho se pueden detectar dos países que se salen de la trayectoria y presentan altos niveles de exposición a la globalización, pero con un estado de derecho subóptimo: El Salvador, pero con mayor preponderancia, México.
+
+Si bien México el Estado de derecho en México es cuestionable, la red de tratados comerciales que tiene, en especial el TMEC, ayudan a que su exposición global sea mayor.
+
+Se aprecia que, fuera de esos dos casos, los países se concentran en el cuadrante con poca exposición a la globalización y con un estado de derecho débil, y, por el otro lado, en el cuadrante en el que la globalización y el estado de derecho son la regla.
+
+
+## Heatmaps
+En los mapas de calor se aprecia la evolución de ambas variables a lo largo de los años. La disponibilidad de los datos es mayor para el Estado de derecho; el índice de globalización sólo cubre hasta el año 2023. 
+```{python}
+
+df_heat = df.pivot(index="country_name", columns="year", values="wjp_score")
+df_heat = df_heat.sort_values(2025, ascending=False)
+
+plt.figure(figsize=(12, 9))
+sns.heatmap(df_heat, annot=True, cmap="RdYlGn", fmt=".2f")
+plt.title('Evolución del Estado de Derecho')
+plt.show()
+
+```
+
+El estado de derecho parece tener una evolución lineal, lo cual se puede explicar por path dependence, es decir, por el peso que tienen las instituciones en su propio futuro.
+
+```{python}
+
+plt.figure(figsize=(12, 9))
+sns.heatmap(df_heat, 
+            annot=True, 
+            cmap="RdYlGn", 
+            robust=True, 
+            fmt=".1f")
+
+plt.title('Evolución de la exposición a la globalización')
+plt.show()
+
+```
+
+
+La exposición a la globalización es más heterogénea. En 2020, se aprecia un descenso generalizado en la exposición a la globalización, lo cual puede deberse a los efectos del COVID-19
+
+## Mapa de trayectorias
+
+```{python}
+
+import plotly.express as px
+import os
+
+# 1. Asegurar carpeta de salida
+path_results = "../results"
+if not os.path.exists(path_results):
+    os.makedirs(path_results)
+
+# 2. Preparar datos (ordenados por año para que la línea siga el tiempo)
+df_plot = df.dropna(subset=['kof_score', 'wjp_score']).sort_values(['country_name', 'year'])
+
+# 3. Crear gráfica de LÍNEAS (Trayectorias completas)
+fig = px.line(
+    df_plot, 
+    x="kof_score", 
+    y="wjp_score", 
+    color="country_name",
+    markers=True, # Para ver los puntos de cada año
+    hover_name="country_name",
+    hover_data={
+        "year": True, 
+        "kof_score": ":.2f", 
+        "wjp_score": ":.2f",
+        "country_name": False # Ya está en el título del hover
+    },
+    title="Trayectorias de Desarrollo: ¿Hacia dónde se mueven los países? (2019-2023)",
+    template="plotly_white"
+)
+
+# 4. MEJORAR LA LEGIBILIDAD
+fig.update_traces(
+    line=dict(width=3), # Líneas más gruesas para que sean fáciles de "atinar"
+    marker=dict(size=8),
+    opacity=0.7 # Un poco de transparencia para cuando se cruzan
+)
+
+fig.update_layout(
+    hovermode="closest", # Resalta la línea más cercana al cursor
+    legend_title_text='<b>Países</b><br><i>Haz clic para ocultar/mostrar</i>',
+    xaxis=dict(title="Índice de Globalización (KOF)", gridcolor='lightgray'),
+    yaxis=dict(title="Estado de Derecho (WJP)", gridcolor='lightgray'),
+    height=700
+)
+
+# 5. Guardar
+fig.write_html(f"{path_results}/trayectorias_final.html")
+
+fig.show()
+
+```
+
+El mapa de trayectorias muestra la relación entre ambas variables. En el caso de México se revela que el deterioro del estado de derecho ha sido constante, mientras que la exposición a la globalización tiene vaivenes.
+
+El caso argentino resulta interesante porque muestra un retroceso en ambas dimensiones a lo largo de los años.
+
+# Conclusiones
+
+- La relación entre el estado de derecho y la exposición a la globalización es directa
+- Las instituciones con poca calidad pueden deteriorar el acceso a mercados globales.
+- Los acuerdos económicos pueden aminorar el impacto de la calidad institucional, dotando de mayor certidumbre jurídica.
