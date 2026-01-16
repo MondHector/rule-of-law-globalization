@@ -88,8 +88,12 @@ El estado de derecho parece tener una evolución lineal, lo cual se puede explic
 
 ```{python}
 
+df_heat_kof = df.dropna(subset=['kof_score']).pivot(index="country_name", columns="year", values="kof_score")
+
+df_heat_kof = df_heat_kof.sort_values(df_heat_kof.columns.max(), ascending=False)
+
 plt.figure(figsize=(12, 9))
-sns.heatmap(df_heat, 
+sns.heatmap(df_heat_kof, 
             annot=True, 
             cmap="RdYlGn", 
             robust=True, 
